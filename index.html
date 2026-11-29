@@ -90,6 +90,11 @@
   .kc-footer{display:flex;align-items:center;justify-content:space-between;margin-top:8px;}
   .kc-value{font-size:14px;font-weight:700;color:var(--green-dark);}
   .kc-date{font-size:12px;color:var(--text-muted);}
+  .kc-bidmeta{margin-top:6px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:12px;line-height:1.35;}
+  .kc-bid{font-weight:700;color:var(--navy);word-break:break-word;}
+  .kc-due{color:var(--text-muted);}
+  .kc-due-urgent{color:var(--danger);font-weight:700;background:#fde8e8;border-radius:4px;padding:1px 6px;}
+  .kc-trello{color:var(--navy);font-weight:600;text-decoration:underline;}
   .add-card-btn{margin:8px;padding:7px;border:1.5px dashed var(--border);border-radius:var(--radius-sm);text-align:center;cursor:pointer;color:var(--text-muted);font-size:14px;transition:all 0.15s;}
   .add-card-btn:hover{border-color:var(--navy);color:var(--navy);background:rgba(26,62,109,0.04);}
   .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;}
@@ -921,6 +926,12 @@
         <div class="form-group"><label class="form-label">End Date</label><input class="form-control" id="d-close" type="date"></div>
       </div>
       <div class="form-group"><label class="form-label">Probability (%)</label><input class="form-control" id="d-prob" type="number" min="0" max="100" placeholder="50"></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Bid / Solicitation #</label><input class="form-control" id="d-bid" placeholder="Solicitation number"></div>
+        <div class="form-group"><label class="form-label">Due date</label><input class="form-control" id="d-due" type="date"></div>
+      </div>
+      <div class="form-group"><label class="form-label">How to submit</label><textarea class="form-control" id="d-submit" placeholder="Deadline and how to submit"></textarea></div>
+      <div class="form-group"><label class="form-label">Trello link</label><input class="form-control" id="d-trello" type="url" placeholder="https://trello.com/c/..."></div>
       <div class="form-group"><label class="form-label">Notes</label><textarea class="form-control" id="d-notes" placeholder="Project notes..."></textarea></div>
     </div>
     <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('modal-deal')">Cancel</button><button class="btn btn-primary" onclick="saveDeal()">Save Project</button></div>
@@ -1793,7 +1804,7 @@ function navigate(view){
 function openModal(id,opts={}){
   document.getElementById(id).classList.add('open');
   if(id==='modal-contact'&&!opts.edit){['c-fname','c-lname','c-org','c-phone','c-email','c-tags','c-notes'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});document.getElementById('contact-edit-id').value='';document.getElementById('modal-contact-title').textContent='Add Contact';}
-  if(id==='modal-deal'&&!opts.edit){['d-title','d-org','d-contact','d-value','d-start','d-close','d-prob','d-notes'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});document.getElementById('deal-edit-id').value='';document.getElementById('d-stage').value='Prospect';document.getElementById('modal-deal-title').textContent='Add Project';}
+  if(id==='modal-deal'&&!opts.edit){['d-title','d-org','d-contact','d-value','d-start','d-close','d-prob','d-notes','d-bid','d-due','d-submit','d-trello'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});document.getElementById('deal-edit-id').value='';document.getElementById('d-stage').value='Prospect';document.getElementById('modal-deal-title').textContent='Add Project';}
   if(id==='modal-task'&&!opts.edit){['t-title','t-due','t-contact','t-deal','t-notes'].forEach(f=>{const el=document.getElementById(f);if(el)el.value='';});document.getElementById('task-edit-id').value='';document.getElementById('t-priority').value='medium';document.getElementById('modal-task-title').textContent='Add Task';document.getElementById('t-due').value=todayStr();}
 }
 function closeModal(id){document.getElementById(id).classList.remove('open');}
@@ -2069,7 +2080,10 @@ function showContactsList(){document.getElementById('contacts-list-view').style.
 // ─── PROJECTS (deals) ───
 function saveDeal(){
   const id=document.getElementById('deal-edit-id').value;
-  const d={id:id||uid(),title:document.getElementById('d-title').value.trim(),org:document.getElementById('d-org').value.trim(),contact:document.getElementById('d-contact').value.trim(),value:parseFloat(document.getElementById('d-value').value)||0,stage:document.getElementById('d-stage').value,startDate:document.getElementById('d-start').value,closeDate:document.getElementById('d-close').value,probability:parseInt(document.getElementById('d-prob').value)||50,notes:document.getElementById('d-notes').value.trim(),board:id?(DB.deals.find(x=>x.id===id)||{}).board||'pipeline':'pipeline',created:id?(DB.deals.find(x=>x.id===id)||{}).created||Date.now():Date.now()};
+  const prev=id?(DB.deals.find(x=>x.id===id)||null):null;
+  const due=document.getElementById('d-due').value;
+  // Copy the existing deal first so keys already stored in extra (rfpStatus, rfpTag, source, and anything else) survive an edit.
+  const d=Object.assign({},prev||{},{id:id||uid(),title:document.getElementById('d-title').value.trim(),org:document.getElementById('d-org').value.trim(),contact:document.getElementById('d-contact').value.trim(),value:parseFloat(document.getElementById('d-value').value)||0,stage:document.getElementById('d-stage').value,startDate:document.getElementById('d-start').value,closeDate:document.getElementById('d-close').value,probability:parseInt(document.getElementById('d-prob').value)||50,notes:document.getElementById('d-notes').value.trim(),bidNumber:document.getElementById('d-bid').value.trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(due)?due:null,submitHow:document.getElementById('d-submit').value.trim(),trelloUrl:document.getElementById('d-trello').value.trim(),board:prev?(prev.board||'pipeline'):'pipeline',created:prev?(prev.created||Date.now()):Date.now()});
   if(!d.title){toast('Please enter a project title.',true);return;}
   if(id){const idx=DB.deals.findIndex(x=>x.id===id);if(idx>=0){const prevStage=DB.deals[idx].stage;d.stageEnteredAt=(prevStage===d.stage)?(DB.deals[idx].stageEnteredAt||Date.now()):Date.now();d.wonHold=DB.deals[idx].wonHold||false;DB.deals[idx]=d;}}
   else{d.stageEnteredAt=Date.now();DB.deals.unshift(d);logActivity({type:'deal',title:'New project: '+d.title,contact:d.contact,notes:'Stage: '+d.stage+' · '+fmtMoney(d.value)});}
@@ -2080,7 +2094,7 @@ function saveDeal(){
 }
 function editDeal(id){
   const d=DB.deals.find(x=>x.id===id);if(!d)return;
-  document.getElementById('deal-edit-id').value=d.id;document.getElementById('d-title').value=d.title||'';document.getElementById('d-org').value=d.org||'';document.getElementById('d-contact').value=d.contact||'';document.getElementById('d-value').value=d.value||'';document.getElementById('d-start').value=d.startDate||'';document.getElementById('d-close').value=d.closeDate||'';document.getElementById('d-prob').value=d.probability||50;document.getElementById('d-notes').value=d.notes||'';
+  document.getElementById('deal-edit-id').value=d.id;document.getElementById('d-title').value=d.title||'';document.getElementById('d-org').value=d.org||'';document.getElementById('d-contact').value=d.contact||'';document.getElementById('d-value').value=d.value||'';document.getElementById('d-start').value=d.startDate||'';document.getElementById('d-close').value=d.closeDate||'';document.getElementById('d-prob').value=d.probability||50;document.getElementById('d-notes').value=d.notes||'';document.getElementById('d-bid').value=d.bidNumber||'';document.getElementById('d-due').value=/^\d{4}-\d{2}-\d{2}$/.test(d.dueDate||'')?d.dueDate:'';document.getElementById('d-submit').value=d.submitHow||'';document.getElementById('d-trello').value=d.trelloUrl||'';
   // stage dropdown depends on board
   const sel=document.getElementById('d-stage');const stages=d.board==='production'?PRODUCTION_STAGES:PIPELINE_STAGES;
   sel.innerHTML=stages.map(s=>'<option'+(s===d.stage?' selected':'')+'>'+s+'</option>').join('');
@@ -2104,6 +2118,27 @@ function archiveCountdownBadge(boardKey,stage,c){
   const daysLeft=Math.max(0,ARCHIVE_DAYS-Math.floor((Date.now()-entered)/86400000));
   return '<div style="margin-top:4px;font-size:12px;color:var(--text-muted);">🗄 Archives in '+daysLeft+'d</div>';
 }
+function bidDueUrgent(due,stage){
+  if(stage==='Closed Won'||stage==='Closed Lost')return false;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(due||''))return false;
+  const dueDt=new Date(due+'T00:00:00');
+  const today=new Date();today.setHours(0,0,0,0);
+  const limit=new Date(today);limit.setDate(limit.getDate()+7);
+  return dueDt.getTime()<=limit.getTime();
+}
+function pipelineBidHtml(c,stage){
+  const parts=[];
+  const bid=CV.s(c.bidNumber);
+  if(bid)parts.push('<div class="kc-bid">'+rEsc(bid)+'</div>');
+  if(c.dueDate){
+    const due=String(c.dueDate);
+    const iso=/^\d{4}-\d{2}-\d{2}$/.test(due);
+    parts.push('<div class="kc-due'+(bidDueUrgent(due,stage)?' kc-due-urgent':'')+'">Due '+rEsc(iso?formatDate(due):due)+'</div>');
+  }
+  const url=CV.s(c.trelloUrl);
+  if(/^https?:\/\//i.test(url))parts.push('<a class="kc-trello" href="'+rEsc(url)+'" target="_blank" rel="noopener">Trello</a>');
+  return parts.length?'<div class="kc-bidmeta">'+parts.join('')+'</div>':'';
+}
 function renderKanban(boardEl,stages,boardKey){
   if(!boardEl)return;
   boardEl.innerHTML=stages.map(stage=>{
@@ -2113,16 +2148,19 @@ function renderKanban(boardEl,stages,boardKey){
       '<div class="kanban-cards">'+
       cards.map(c=>{
         const held=boardKey==='pipeline'&&stage==='Closed Won'&&c.wonHold===true&&c.board==='production';
+        const bidHtml=boardKey==='pipeline'?pipelineBidHtml(c,stage):'';
         if(held){
           return '<div class="kanban-card" id="kcard-'+c.id+'" style="border-left-color:'+getStageColor(stage)+';opacity:.85;">'+
-            '<div class="kc-title">'+c.title+'</div><div class="kc-org">'+(c.org||'—')+'</div>'+
-            '<div class="kc-footer"><span class="kc-value">'+fmtMoney(c.value)+'</span><span style="font-size:12px;color:var(--text-muted);">📦 In Production: '+c.stage+'</span></div>'+
+            '<div class="kc-title">'+rEsc(c.title)+'</div><div class="kc-org">'+rEsc(c.org||'—')+'</div>'+
+            bidHtml+
+            '<div class="kc-footer"><span class="kc-value">'+fmtMoney(c.value)+'</span><span style="font-size:12px;color:var(--text-muted);">📦 In Production: '+rEsc(c.stage)+'</span></div>'+
             '<div style="margin-top:6px;"><button class="btn btn-outline btn-sm" style="font-size:12px;padding:3px 6px;width:100%;" onclick="navigate(\'production\')">View in Production</button></div>'+
             '</div>';
         }
         return '<div class="kanban-card" draggable="true" id="kcard-'+c.id+'" ondragstart="dragCard(event,\''+c.id+'\')" style="border-left-color:'+getStageColor(c.stage)+'">'+
-        '<div class="kc-title">'+c.title+'</div><div class="kc-org">'+(c.org||'—')+'</div>'+
-        '<div class="kc-footer"><span class="kc-value">'+fmtMoney(c.value)+'</span><span class="kc-date">'+(c.closeDate?formatDate(c.closeDate):'—')+'</span></div>'+
+        '<div class="kc-title">'+rEsc(c.title)+'</div><div class="kc-org">'+rEsc(c.org||'—')+'</div>'+
+        bidHtml+
+        '<div class="kc-footer"><span class="kc-value">'+fmtMoney(c.value)+'</span><span class="kc-date">'+rEsc(c.closeDate?formatDate(c.closeDate):'—')+'</span></div>'+
         archiveCountdownBadge(boardKey,stage,c)+
         '<div style="margin-top:6px;display:flex;gap:4px;"><select class="inline-select" style="flex:1;font-size:13px;" onchange="moveCard(\''+c.id+'\',this.value,\''+boardKey+'\')">'+stages.map(s=>'<option value="'+s+'"'+(s===c.stage?' selected':'')+'>'+s+'</option>').join('')+'</select>'+
         '<button class="btn btn-outline btn-sm btn-icon" onclick="editDeal(\''+c.id+'\')" style="font-size:12px;padding:3px 6px;">✏️</button>'+
@@ -3834,6 +3872,5 @@ function saveMarkPaidJobs(){
 // load() and loadAcct() are kept only for reference; they read the old browser-only copies.
 boot();
 </script>
-  <script src="rfp-sync.js"></script>
 </body>
 </html>
