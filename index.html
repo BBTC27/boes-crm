@@ -80,7 +80,7 @@
   .kanban-board{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;}
   .kanban-col{min-width:220px;max-width:240px;flex-shrink:0;background:var(--surface2);border-radius:var(--radius);border:1px solid var(--border);display:flex;flex-direction:column;}
   .kanban-col-header{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface);border-radius:var(--radius) var(--radius) 0 0;}
-  .kanban-col-title{font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;color:var(--navy);letter-spacing:0.5px;text-transform:uppercase;}
+  .kanban-col-title{font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;color:var(--navy);letter-spacing:0.5px;text-transform:uppercase;line-height:1.15;}
   .col-count{font-size:13px;font-weight:700;background:var(--gray-light);color:var(--gray-dark);padding:1px 7px;border-radius:10px;}
   .kanban-cards{padding:10px;flex:1;min-height:80px;display:flex;flex-direction:column;gap:8px;}
   .kanban-card{background:var(--white);border-radius:var(--radius-sm);border:1px solid var(--border);padding:10px 12px;cursor:grab;box-shadow:0 1px 3px rgba(26,62,109,0.07);transition:box-shadow 0.15s,transform 0.15s;border-left:3px solid var(--navy);}
@@ -917,7 +917,7 @@
         <div class="form-group"><label class="form-label">Value ($)</label><input class="form-control" id="d-value" type="number" step="0.01" min="0" placeholder="0"></div>
         <div class="form-group"><label class="form-label">Stage</label>
           <select class="form-control" id="d-stage">
-            <option>Prospect</option><option>Qualified</option><option>Proposal</option><option>Negotiation</option><option>Closed Won</option><option>Closed Lost</option>
+            <option value="Prospect">Prospect / New to Review</option><option value="Qualified">Qualified / Go Bid</option><option value="Proposal">Proposal / Proposal in Progress</option><option value="Negotiation">Negotiation / Final Review, Submitted</option><option value="Closed Won">Closed Won</option><option value="Closed Lost">Closed Lost / Lost Bids</option>
           </select>
         </div>
       </div>
@@ -1276,6 +1276,9 @@
 const STORAGE_KEY='boes_crm_v40';
 const V31_KEY='boes_crm_v31';
 const PIPELINE_STAGES=['Prospect','Qualified','Proposal','Negotiation','Closed Won','Closed Lost'];
+// Display names only. Deals still store the PIPELINE_STAGES strings, and every comparison uses those.
+const PIPELINE_STAGE_LABELS={'Prospect':'Prospect / New to Review','Qualified':'Qualified / Go Bid','Proposal':'Proposal / Proposal in Progress','Negotiation':'Negotiation / Final Review, Submitted','Closed Won':'Closed Won','Closed Lost':'Closed Lost / Lost Bids'};
+function stageLabel(v){return PIPELINE_STAGE_LABELS[v]||v;}
 const PRODUCTION_STAGES=['New Contracts','Planning','Execution','Delivery','Completed/Invoiced','Paid/Closed'];
 const HOLD_STAGE='New Contracts'; // Production holding stage a Closed Won job lands in; moved here manually from there
 const RELEASE_STAGE='Delivery'; // stage at which the job is dropped from the Pipeline's Closed Won column
@@ -1764,7 +1767,7 @@ function runArchivalSweep(silent){
   if(archived.length){
     DB.deals=keep;DB.archive=DB.archive.concat(archived);
     save();
-    archived.forEach(a=>logActivity({type:'deal',title:'Archived to annual records: '+a.title,contact:a.contact,notes:'Was in '+a.stage+' ('+a.archiveYear+')'}));
+    archived.forEach(a=>logActivity({type:'deal',title:'Archived to annual records: '+a.title,contact:a.contact,notes:'Was in '+stageLabel(a.stage)+' ('+a.archiveYear+')'}));
     if(!silent)toast('🗄 Archived '+archived.length+' project(s) to annual records.');
     if(typeof renderPipeline==='function'){renderPipeline();renderProduction();renderDashboard();updateBadges();}
   }
@@ -2070,7 +2073,7 @@ function viewContact(id){
     '<div class="contact-detail-header"><div class="contact-detail-avatar">'+initials(c.fname,c.lname)+'</div><div class="contact-detail-info"><h2>'+c.fname+' '+c.lname+'</h2><div class="org">'+(c.org||'No organization')+'</div><div style="margin-top:6px;">'+(c.tags||[]).map(t=>'<span class="tag" style="background:rgba(102,204,51,0.2);color:#4fa825;">'+t+'</span>').join('')+'</div></div><div class="contact-detail-actions"><button class="btn btn-outline btn-sm" style="color:white;border-color:rgba(255,255,255,0.3);" onclick="composeEmail(\''+c.email+'\',\''+c.fname+' '+c.lname+'\')">✉️ Email</button><button class="btn btn-outline btn-sm" style="color:white;border-color:rgba(255,255,255,0.3);" onclick="openModal(\'modal-log-activity\');document.getElementById(\'la-contact\').value=\''+c.fname+' '+c.lname+'\'">📝 Log</button><button class="btn btn-success btn-sm" onclick="editContact(\''+c.id+'\')">✏️ Edit</button></div></div>'+
     '<div class="detail-grid">'+
     '<div class="card"><div class="card-header"><h3>📋 Contact Info</h3></div><div class="card-body"><table style="width:100%;font-size:15px;border-collapse:collapse;"><tr><td style="padding:6px 0;color:var(--text-muted);width:110px;">Phone</td><td>'+(c.phone?'<a href="tel:'+c.phone+'">'+c.phone+'</a>':'—')+'</td></tr><tr><td style="padding:6px 0;color:var(--text-muted);">Email</td><td>'+(c.email?'<a href="mailto:'+c.email+'">'+c.email+'</a>':'—')+'</td></tr><tr><td style="padding:6px 0;color:var(--text-muted);">Organization</td><td>'+(c.org||'—')+'</td></tr><tr><td style="padding:6px 0;color:var(--text-muted);">Added</td><td>'+formatDate(new Date(c.created).toISOString().split('T')[0])+'</td></tr></table>'+(c.notes?'<div style="margin-top:12px;padding:10px;background:var(--surface2);border-radius:var(--radius-sm);font-size:14px;color:var(--text-muted);">'+c.notes+'</div>':'')+'</div></div>'+
-    '<div class="card"><div class="card-header"><h3>🔀 Projects ('+deals.length+')</h3><button class="btn btn-outline btn-sm" onclick="openModal(\'modal-deal\');document.getElementById(\'d-contact\').value=\''+c.fname+' '+c.lname+'\'">+ Project</button></div><div class="card-body">'+(deals.length?deals.map(d=>'<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:15px;"><div style="font-weight:600;">'+d.title+'</div><div style="color:var(--text-muted);font-size:13px;">'+d.stage+' · '+fmtMoney(d.value)+'</div></div>').join(''):'<div class="empty-state" style="padding:20px;"><p>No projects yet.</p></div>')+'</div></div>'+
+    '<div class="card"><div class="card-header"><h3>🔀 Projects ('+deals.length+')</h3><button class="btn btn-outline btn-sm" onclick="openModal(\'modal-deal\');document.getElementById(\'d-contact\').value=\''+c.fname+' '+c.lname+'\'">+ Project</button></div><div class="card-body">'+(deals.length?deals.map(d=>'<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:15px;"><div style="font-weight:600;">'+d.title+'</div><div style="color:var(--text-muted);font-size:13px;">'+stageLabel(d.stage)+' · '+fmtMoney(d.value)+'</div></div>').join(''):'<div class="empty-state" style="padding:20px;"><p>No projects yet.</p></div>')+'</div></div>'+
     '<div class="card"><div class="card-header"><h3>✅ Tasks ('+tasks.length+')</h3><button class="btn btn-outline btn-sm" onclick="openModal(\'modal-task\');document.getElementById(\'t-contact\').value=\''+c.fname+' '+c.lname+'\'">+ Task</button></div><div class="card-body">'+(tasks.length?tasks.map(t=>'<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:15px;display:flex;align-items:center;gap:8px;"><div onclick="toggleTask(\''+t.id+'\')" class="task-check'+(t.done?' done':'')+'" style="flex-shrink:0;">'+(t.done?'✓':'')+'</div><div><div class="'+(t.done?'task-title done':'task-title')+'">'+t.title+'</div><div class="task-meta">'+formatDate(t.dueDate)+' · <span class="priority-badge priority-'+t.priority+'">'+t.priority+'</span></div></div></div>').join(''):'<div class="empty-state" style="padding:20px;"><p>No tasks yet.</p></div>')+'</div></div>'+
     '<div class="card" style="grid-column:1/-1;"><div class="card-header"><h3>📋 Activity History</h3><button class="btn btn-outline btn-sm" onclick="openModal(\'modal-log-activity\');document.getElementById(\'la-contact\').value=\''+c.fname+' '+c.lname+'\'">+ Log</button></div><div class="card-body">'+(acts.length?'<div class="activity-feed">'+acts.map(a=>'<div class="activity-item"><div class="activity-icon '+actClass(a.type)+'">'+actIcon(a.type)+'</div><div class="activity-body"><div class="activity-title">'+a.title+'</div><div class="activity-meta">'+timeAgo(a.ts)+' · '+a.type+'</div>'+(a.notes?'<div class="activity-note">'+a.notes+'</div>':'')+'</div></div>').join('')+'</div>':'<div class="empty-state" style="padding:20px;"><p>No activity logged yet.</p></div>')+'</div></div>'+
     '</div>';
@@ -2086,7 +2089,7 @@ function saveDeal(){
   const d=Object.assign({},prev||{},{id:id||uid(),title:document.getElementById('d-title').value.trim(),org:document.getElementById('d-org').value.trim(),contact:document.getElementById('d-contact').value.trim(),value:parseFloat(document.getElementById('d-value').value)||0,stage:document.getElementById('d-stage').value,startDate:document.getElementById('d-start').value,closeDate:document.getElementById('d-close').value,probability:parseInt(document.getElementById('d-prob').value)||50,notes:document.getElementById('d-notes').value.trim(),bidNumber:document.getElementById('d-bid').value.trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(due)?due:null,submitHow:document.getElementById('d-submit').value.trim(),trelloUrl:document.getElementById('d-trello').value.trim(),board:prev?(prev.board||'pipeline'):'pipeline',created:prev?(prev.created||Date.now()):Date.now()});
   if(!d.title){toast('Please enter a project title.',true);return;}
   if(id){const idx=DB.deals.findIndex(x=>x.id===id);if(idx>=0){const prevStage=DB.deals[idx].stage;d.stageEnteredAt=(prevStage===d.stage)?(DB.deals[idx].stageEnteredAt||Date.now()):Date.now();d.wonHold=DB.deals[idx].wonHold||false;DB.deals[idx]=d;}}
-  else{d.stageEnteredAt=Date.now();DB.deals.unshift(d);logActivity({type:'deal',title:'New project: '+d.title,contact:d.contact,notes:'Stage: '+d.stage+' · '+fmtMoney(d.value)});}
+  else{d.stageEnteredAt=Date.now();DB.deals.unshift(d);logActivity({type:'deal',title:'New project: '+d.title,contact:d.contact,notes:'Stage: '+stageLabel(d.stage)+' · '+fmtMoney(d.value)});}
   // Same Closed Won → Production auto-promotion as dragging the card.
   if(d.board==='pipeline'&&d.stage==='Closed Won'){d.stage=HOLD_STAGE;d.board='production';d.wonHold=true;d.stageEnteredAt=Date.now();toast('🎉 Won! Sent to Production → '+HOLD_STAGE);}
   else if(d.board==='production'&&d.stage===RELEASE_STAGE&&d.wonHold){d.wonHold=false;}
@@ -2097,7 +2100,7 @@ function editDeal(id){
   document.getElementById('deal-edit-id').value=d.id;document.getElementById('d-title').value=d.title||'';document.getElementById('d-org').value=d.org||'';document.getElementById('d-contact').value=d.contact||'';document.getElementById('d-value').value=d.value||'';document.getElementById('d-start').value=d.startDate||'';document.getElementById('d-close').value=d.closeDate||'';document.getElementById('d-prob').value=d.probability||50;document.getElementById('d-notes').value=d.notes||'';document.getElementById('d-bid').value=d.bidNumber||'';document.getElementById('d-due').value=/^\d{4}-\d{2}-\d{2}$/.test(d.dueDate||'')?d.dueDate:'';document.getElementById('d-submit').value=d.submitHow||'';document.getElementById('d-trello').value=d.trelloUrl||'';
   // stage dropdown depends on board
   const sel=document.getElementById('d-stage');const stages=d.board==='production'?PRODUCTION_STAGES:PIPELINE_STAGES;
-  sel.innerHTML=stages.map(s=>'<option'+(s===d.stage?' selected':'')+'>'+s+'</option>').join('');
+  sel.innerHTML=stages.map(s=>'<option value="'+s+'"'+(s===d.stage?' selected':'')+'>'+stageLabel(s)+'</option>').join('');
   document.getElementById('modal-deal-title').textContent='Edit Project';openModal('modal-deal',{edit:true});
 }
 function deleteDeal(id){if(!confirm('Delete this project?'))return;DB.deals=DB.deals.filter(d=>d.id!==id);save();renderPipeline();renderProduction();renderDashboard();updateBadges();toast('Project deleted.');}
@@ -2144,7 +2147,7 @@ function renderKanban(boardEl,stages,boardKey){
   boardEl.innerHTML=stages.map(stage=>{
     const cards=dealsForColumn(boardKey,stage);
     return '<div class="kanban-col" data-stage="'+stage+'" data-board="'+boardKey+'" ondragover="event.preventDefault()" ondrop="dropCard(event,\''+stage+'\',\''+boardKey+'\')">'+
-      '<div class="kanban-col-header"><span class="kanban-col-title">'+stage+'</span><span class="col-count">'+cards.length+'</span></div>'+
+      '<div class="kanban-col-header"><span class="kanban-col-title">'+stageLabel(stage)+'</span><span class="col-count">'+cards.length+'</span></div>'+
       '<div class="kanban-cards">'+
       cards.map(c=>{
         const held=boardKey==='pipeline'&&stage==='Closed Won'&&c.wonHold===true&&c.board==='production';
@@ -2162,7 +2165,7 @@ function renderKanban(boardEl,stages,boardKey){
         bidHtml+
         '<div class="kc-footer"><span class="kc-value">'+fmtMoney(c.value)+'</span><span class="kc-date">'+rEsc(c.closeDate?formatDate(c.closeDate):'—')+'</span></div>'+
         archiveCountdownBadge(boardKey,stage,c)+
-        '<div style="margin-top:6px;display:flex;gap:4px;"><select class="inline-select" style="flex:1;font-size:13px;" onchange="moveCard(\''+c.id+'\',this.value,\''+boardKey+'\')">'+stages.map(s=>'<option value="'+s+'"'+(s===c.stage?' selected':'')+'>'+s+'</option>').join('')+'</select>'+
+        '<div style="margin-top:6px;display:flex;gap:4px;"><select class="inline-select" title="'+stageLabel(c.stage)+'" style="flex:1;min-width:0;max-width:100%;font-size:13px;" onchange="moveCard(\''+c.id+'\',this.value,\''+boardKey+'\')">'+stages.map(s=>'<option value="'+s+'"'+(s===c.stage?' selected':'')+'>'+stageLabel(s)+'</option>').join('')+'</select>'+
         '<button class="btn btn-outline btn-sm btn-icon" onclick="editDeal(\''+c.id+'\')" style="font-size:12px;padding:3px 6px;">✏️</button>'+
         '<button class="btn btn-danger btn-sm btn-icon" onclick="deleteDeal(\''+c.id+'\')" style="font-size:12px;padding:3px 6px;">🗑</button></div>'+
         '</div>';
@@ -2254,11 +2257,11 @@ function renderGantt(container,boardKey){
   dated.forEach(p=>{
     const e=p._e||p._s;let left=pct(p._s);let width=Math.max(pct(e)-left,1.5);
     const grids=months.map(m=>'<div class="gantt-grid" style="left:'+pct(m)+'%"></div>').join('');
-    const tip=(p.title+' ('+p.stage+')  '+(p.startDate||'?')+' to '+(p.closeDate||'?')).replace(/"/g,'&quot;');
+    const tip=(p.title+' ('+stageLabel(p.stage)+')  '+(p.startDate||'?')+' to '+(p.closeDate||'?')).replace(/"/g,'&quot;');
     html+='<div class="gantt-row"><div class="gantt-label-col" title="'+p.title.replace(/"/g,'&quot;')+'">'+p.title+'</div><div class="gantt-track">'+grids+todayLine+'<div class="gantt-bar" style="left:'+left+'%;width:'+width+'%;background:'+getStageColor(p.stage)+'" onclick="editDeal(\''+p.id+'\')" title="'+tip+'"><span class="gantt-bar-label">'+fmtMoney(p.value)+'</span></div></div></div>';
   });
   html+='</div>';
-  html+='<div class="gantt-legend">'+stages.map(s=>'<span class="gantt-leg"><span class="gantt-leg-dot" style="background:'+getStageColor(s)+'"></span>'+s+'</span>').join('')+'</div>';
+  html+='<div class="gantt-legend">'+stages.map(s=>'<span class="gantt-leg"><span class="gantt-leg-dot" style="background:'+getStageColor(s)+'"></span>'+stageLabel(s)+'</span>').join('')+'</div>';
   container.innerHTML=html;
 }
 
@@ -2302,11 +2305,11 @@ function moveCard(id,stage,board){
   d.stage=stage;d.board=board;d.stageEnteredAt=Date.now();
   if(board==='production'&&stage===RELEASE_STAGE&&d.wonHold)d.wonHold=false;
   save();if(board==='pipeline')renderPipeline();else renderProduction();renderDashboard();updateBadges();
-  logActivity({type:'deal',title:'Project moved: '+title,contact:d.contact,notes:'Now in: '+stage});
-  toast('Moved to '+stage);
+  logActivity({type:'deal',title:'Project moved: '+title,contact:d.contact,notes:'Now in: '+stageLabel(stage)});
+  toast('Moved to '+stageLabel(stage));
 }
 function openAddCard(stage,board){
-  document.getElementById('add-card-stage-label').textContent=stage;document.getElementById('add-card-stage').value=stage;document.getElementById('add-card-board').value=board;
+  document.getElementById('add-card-stage-label').textContent=stageLabel(stage);document.getElementById('add-card-stage').value=stage;document.getElementById('add-card-board').value=board;
   ['ac-title','ac-org','ac-value','ac-start','ac-close'].forEach(f=>document.getElementById(f).value='');
   openModal('modal-add-card');
 }
@@ -2314,7 +2317,7 @@ function saveKanbanCard(){
   const stage=document.getElementById('add-card-stage').value;const board=document.getElementById('add-card-board').value;
   const title=document.getElementById('ac-title').value.trim();if(!title){toast('Please enter a title.',true);return;}
   const d={id:uid(),title,org:document.getElementById('ac-org').value.trim(),contact:'',value:parseFloat(document.getElementById('ac-value').value)||0,stage,board,startDate:document.getElementById('ac-start').value,closeDate:document.getElementById('ac-close').value,probability:50,notes:'',created:Date.now(),stageEnteredAt:Date.now()};
-  DB.deals.push(d);logActivity({type:'deal',title:'New project added: '+title,notes:'Stage: '+stage});
+  DB.deals.push(d);logActivity({type:'deal',title:'New project added: '+title,notes:'Stage: '+stageLabel(stage)});
   save();closeModal('modal-add-card');if(board==='pipeline')renderPipeline();else renderProduction();renderDashboard();updateBadges();toast('Project added.');
 }
 
@@ -2369,7 +2372,7 @@ function renderDashboard(){
   document.getElementById('dash-today-tasks').innerHTML=todayList.length?todayList.map(t=>'<div class="task-item"><div class="task-check" onclick="toggleTask(\''+t.id+'\')"></div><div class="task-text"><div class="task-title">'+t.title+'</div><div class="task-meta"><span class="priority-badge priority-'+t.priority+'">'+t.priority+'</span>'+(t.dueDate<today?' ⚠️ Overdue':'')+'</div></div></div>').join(''):'<div class="empty-state"><div class="empty-icon">🎉</div><p>No tasks due today!</p></div>';
   const recentAct=DB.activities.slice(0,8);
   document.getElementById('dash-activity').innerHTML=recentAct.length?'<div class="activity-feed">'+recentAct.map(a=>'<div class="activity-item"><div class="activity-icon '+actClass(a.type)+'">'+actIcon(a.type)+'</div><div class="activity-body"><div class="activity-title" style="font-size:14px;">'+a.title+'</div><div class="activity-meta">'+timeAgo(a.ts)+'</div></div></div>').join('')+'</div>':'<div class="empty-state"><p>No activity yet.</p></div>';
-  document.getElementById('dash-pipeline-summary').innerHTML=PIPELINE_STAGES.slice(0,4).map(stage=>{const ds=DB.deals.filter(d=>d.board==='pipeline'&&d.stage===stage);const val=ds.reduce((s,d)=>s+d.value,0);return'<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);"><div style="font-size:15px;font-weight:500;">'+stage+'</div><div style="display:flex;align-items:center;gap:12px;"><span style="font-size:14px;color:var(--text-muted);">'+ds.length+' project'+(ds.length!==1?'s':'')+'</span><span style="font-size:15px;font-weight:700;color:var(--green-dark);">'+fmtMoney(val)+'</span></div></div>';}).join('');
+  document.getElementById('dash-pipeline-summary').innerHTML=PIPELINE_STAGES.slice(0,4).map(stage=>{const ds=DB.deals.filter(d=>d.board==='pipeline'&&d.stage===stage);const val=ds.reduce((s,d)=>s+d.value,0);return'<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);"><div style="font-size:15px;font-weight:500;">'+stageLabel(stage)+'</div><div style="display:flex;align-items:center;gap:12px;"><span style="font-size:14px;color:var(--text-muted);">'+ds.length+' project'+(ds.length!==1?'s':'')+'</span><span style="font-size:15px;font-weight:700;color:var(--green-dark);">'+fmtMoney(val)+'</span></div></div>';}).join('');
   const rc=DB.contacts.slice(0,5);
   document.getElementById('dash-recent-contacts').innerHTML=rc.length?rc.map(c=>'<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);"><div class="contact-avatar" style="width:28px;height:28px;font-size:12px;">'+initials(c.fname,c.lname)+'</div><div><button class="link-btn" style="font-size:15px;font-weight:600;" onclick="navigate(\'contacts\');setTimeout(()=>viewContact(\''+c.id+'\'),50)">'+c.fname+' '+c.lname+'</button><div style="font-size:13px;color:var(--text-muted);">'+(c.org||'—')+'</div></div></div>').join(''):'<div class="empty-state"><p>No contacts yet.</p></div>';
 }
@@ -2380,7 +2383,7 @@ function buildCRMContext(){
   const openDeals=DB.deals.filter(d=>d.board==='pipeline'&&d.stage!=='Closed Won'&&d.stage!=='Closed Lost');
   const overdueTasks=DB.tasks.filter(t=>!t.done&&t.dueDate&&t.dueDate<today);
   const todayTasks=DB.tasks.filter(t=>!t.done&&t.dueDate===today);
-  return'You are an intelligent CRM assistant for Boes & Boes Training Consultants LLC, a Fort Wayne, Indiana-based emergency management and safety training firm co-owned by Terrance Boes (CEM, CSP, CFPS) and Linda Boes (M.Ed., CPLP). They serve clients from small local businesses to Fortune 100 companies and are a founding NFPA Authorized Education Network member. Current US focus: Emergency Action Plans, Emergency Response Plans, and Emergency Operations Plans in Northeast Indiana.\n\nCRM SNAPSHOT ('+new Date().toLocaleDateString()+'):\n- Contacts: '+DB.contacts.length+'\n- Open Pipeline Projects: '+openDeals.length+' worth '+fmtMoney(openDeals.reduce((s,d)=>s+d.value,0))+'\n- Overdue Tasks: '+overdueTasks.length+'\n- Tasks Due Today: '+todayTasks.length+'\n\nTOP OPEN PROJECTS:\n'+openDeals.slice(0,5).map(d=>'- '+d.title+' ('+(d.org||'—')+') | '+d.stage+' | '+fmtMoney(d.value)+' | Close: '+(d.closeDate||'TBD')).join('\n')+'\n\nRECENT CONTACTS:\n'+DB.contacts.slice(0,5).map(c=>'- '+c.fname+' '+c.lname+', '+(c.org||'—')+' | '+(c.email||'')).join('\n')+'\n\nOVERDUE TASKS:\n'+overdueTasks.slice(0,5).map(t=>'- '+t.title+' (due '+t.dueDate+') ['+t.priority+']').join('\n')+'\n\nBe concise, professional, and action-oriented.';
+  return'You are an intelligent CRM assistant for Boes & Boes Training Consultants LLC, a Fort Wayne, Indiana-based emergency management and safety training firm co-owned by Terrance Boes (CEM, CSP, CFPS) and Linda Boes (M.Ed., CPLP). They serve clients from small local businesses to Fortune 100 companies and are a founding NFPA Authorized Education Network member. Current US focus: Emergency Action Plans, Emergency Response Plans, and Emergency Operations Plans in Northeast Indiana.\n\nCRM SNAPSHOT ('+new Date().toLocaleDateString()+'):\n- Contacts: '+DB.contacts.length+'\n- Open Pipeline Projects: '+openDeals.length+' worth '+fmtMoney(openDeals.reduce((s,d)=>s+d.value,0))+'\n- Overdue Tasks: '+overdueTasks.length+'\n- Tasks Due Today: '+todayTasks.length+'\n\nTOP OPEN PROJECTS:\n'+openDeals.slice(0,5).map(d=>'- '+d.title+' ('+(d.org||'—')+') | '+stageLabel(d.stage)+' | '+fmtMoney(d.value)+' | Close: '+(d.closeDate||'TBD')).join('\n')+'\n\nRECENT CONTACTS:\n'+DB.contacts.slice(0,5).map(c=>'- '+c.fname+' '+c.lname+', '+(c.org||'—')+' | '+(c.email||'')).join('\n')+'\n\nOVERDUE TASKS:\n'+overdueTasks.slice(0,5).map(t=>'- '+t.title+' (due '+t.dueDate+') ['+t.priority+']').join('\n')+'\n\nBe concise, professional, and action-oriented.';
 }
 function saveApiKey(){const k=document.getElementById('api-key-input').value.trim();if(!k)return;DB.apiKey=k;save();document.getElementById('api-key-status').textContent='API key saved ✓';document.getElementById('api-key-input').value='';toast('✅ API key saved.');}
 async function runAI(){
@@ -3488,7 +3491,7 @@ function renderForecast(){
   if(expTbody)expTbody.innerHTML=F.outflow.length?F.outflow.map(e=>'<tr><td style="font-weight:500;">'+rEsc(e.label)+'</td><td><span class="tag">'+rEsc(e.type)+'</span></td><td style="font-size:14px;color:var(--text-muted);">'+rEsc(e.jobLabel)+'</td><td>'+fcDue(e.date,t)+'</td><td style="color:var(--danger);font-weight:700;">'+rMoney(e.amount)+'</td></tr>').join('')
     :'<tr><td colspan="5"><div class="empty-state" style="padding:20px;"><div class="empty-icon">📤</div><p>No expected expenses in the next 90 days.<br><small>Add your recurring bills under Overhead and they will appear here every month.</small></p></div></td></tr>';
   const pipeTbody=document.getElementById('forecast-pipeline-tbody');
-  if(pipeTbody)pipeTbody.innerHTML=F.possible.length?F.possible.map(p=>'<tr><td style="font-weight:500;">'+rEsc(p.label)+'</td><td><span class="tag">'+rEsc(p.stage)+'</span></td><td>'+rMoney(p.value)+'</td><td>'+p.prob+'%</td><td style="color:var(--navy);font-weight:700;">'+rMoney(p.amount)+'</td><td>'+fcDue(p.date,t)+(p.stale?' <span style="font-size:12px;color:var(--text-muted);" title="Close date missing or already passed">(close date passed)</span>':'')+'</td></tr>').join('')
+  if(pipeTbody)pipeTbody.innerHTML=F.possible.length?F.possible.map(p=>'<tr><td style="font-weight:500;">'+rEsc(p.label)+'</td><td><span class="tag">'+rEsc(stageLabel(p.stage))+'</span></td><td>'+rMoney(p.value)+'</td><td>'+p.prob+'%</td><td style="color:var(--navy);font-weight:700;">'+rMoney(p.amount)+'</td><td>'+fcDue(p.date,t)+(p.stale?' <span style="font-size:12px;color:var(--text-muted);" title="Close date missing or already passed">(close date passed)</span>':'')+'</td></tr>').join('')
     :'<tr><td colspan="6"><div class="empty-state" style="padding:20px;"><div class="empty-icon">🔮</div><p>No open Pipeline projects expected to pay in the next 90 days.</p></div></td></tr>';
   const timelineEl=document.getElementById('forecast-timeline');
   if(timelineEl){
