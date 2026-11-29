@@ -1,20 +1,13 @@
 # boes-crm
 
-## RFP pipeline feed
+## Pipeline
 
-The RFP Pipeline (Live) view reads one row from the Supabase table `pipeline_status`. The migration is `supabase/migrations/20261125223000_pipeline_status.sql`. Run that file in the Supabase SQL editor. It creates an empty table.
+There is one pipeline: projects on the Pipeline board. Bid details are fields on the project and are stored in `deals.extra` (`bidNumber`, `dueDate`, `submitHow`, `trelloUrl`). Other keys already in `extra`, such as `rfpStatus`, `rfpTag`, and `source`, stay there.
 
-The row id is `current`. The `data` column is the feed document (`updatedAt` and `rfps`). The view uses the signed-in session. Row level security allows select, insert, and update only when `is_team_member()` is true. There is no delete policy.
+## RFP Pipeline (Live)
+
+That read-only view is retired. `index.html` no longer loads `rfp-sync.js`. The file is still in the repo.
+
+The Supabase table `pipeline_status` is kept as an archive. The migration is `supabase/migrations/20261125223000_pipeline_status.sql`. The app does not read, write, or delete that table.
 
 `pipeline-status.json` is gitignored. Do not commit it.
-
-Nothing in this repo writes the feed. Updates used to be direct commits to `main` (see the pull request that removed the file). That writer has to stop committing the file and upsert the same document with a team-member session:
-
-```js
-await sb.from('pipeline_status').upsert(
-  { id: 'current', data: feed },
-  { onConflict: 'id' }
-);
-```
-
-`sb` is a Supabase client signed in on project `gppskzsoxprwqymfcjtu`. Do not put a service-role key in the repo.
