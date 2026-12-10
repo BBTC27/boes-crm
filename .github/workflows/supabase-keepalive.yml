@@ -4,8 +4,11 @@ name: Supabase keep-alive
 # /auth/v1/health returns 200 without querying Postgres, so it does not
 # prevent a pause. The publishable key is the anon role, and these tables
 # are granted only to signed-in team members, so that read returns 401.
-# The secret key connects as service_role and bypasses RLS. No policy
-# changes, and the response is an empty page (no row data is logged).
+# The secret key connects as service_role and bypasses RLS. It still
+# needs a table GRANT: Postgres checks grants before policies, and
+# PostgREST returns that 42501 as 403 for service_role (401 for anon).
+# No policy changes, and the response is an empty page. On failure the
+# log prints only the PostgREST code, message, and hint.
 # If the ping fails, this job fails and GitHub emails you.
 
 on:
@@ -67,8 +70,6 @@ jobs:
           # secret keys return 401 to browsers.
           curl_args=(
             -sS
-            -o /dev/null
-            -w "%{http_code}"
             --retry 3
             --retry-delay 10
             -H "apikey: ${SUPABASE_SECRET_KEY}"
@@ -85,7 +86,9 @@ jobs:
           # curl's own failure (for example a paused project's DNS) has to
           # fail the job. A bare assignment under `bash -e` is easy to miss,
           # and an empty status must not count as success.
-          if ! code=$(curl "${curl_args[@]}" \
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+          if ! code=$(curl "${curl_args[@]}" -o "$body" -w "%{http_code}" \
             "${base}/rest/v1/${SUPABASE_TABLE}?select=*&limit=0"); then
             echo "Database request failed."
             exit 1
@@ -93,5 +96,34 @@ jobs:
           echo "Database count: HTTP ${code}"
           case "$code" in
             2[0-9][0-9]) ;;
-            *) exit 1 ;;
+            *)
+              # Error objects only. A row array is not an error and is not printed.
+              python3 - "$body" << 'PY'
+          import json, sys
+          path = sys.argv[1]
+          try:
+              data = json.loads(open(path, "rb").read(4096))
+          except Exception:
+              print("PostgREST error: response was not a JSON object")
+              sys.exit(0)
+          if not isinstance(data, dict):
+              print("PostgREST error: response was not a JSON object")
+              sys.exit(0)
+          def safe(value):
+              if not isinstance(value, str):
+                  return None
+              text = " ".join(value.split())
+              if not text or len(text) > 300:
+                  return None
+              lower = text.lower()
+              if "sb_secret_" in lower or "sb_publishable_" in lower or "eyj" in lower or "@" in text:
+                  return None
+              return text
+          for key in ("code", "message", "hint"):
+              text = safe(data.get(key))
+              if text:
+                  print(f"PostgREST {key}: {text}")
+          PY
+              exit 1
+              ;;
           esac
