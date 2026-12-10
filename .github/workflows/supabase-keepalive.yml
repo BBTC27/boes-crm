@@ -1,40 +1,97 @@
 name: Supabase keep-alive
 
-# Pings the Supabase project twice a week so the free plan never auto-pauses.
-# If a ping fails (for example the project is already paused), this job fails
-# and GitHub emails you, so you hear about it before the app breaks.
+# Counts rows in one table so the free plan sees real database activity.
+# /auth/v1/health returns 200 without querying Postgres, so it does not
+# prevent a pause. The publishable key is the anon role, and these tables
+# are granted only to signed-in team members, so that read returns 401.
+# The secret key connects as service_role and bypasses RLS. No policy
+# changes, and the response is an empty page (no row data is logged).
+# If the ping fails, this job fails and GitHub emails you.
 
 on:
   schedule:
-    - cron: "17 13 * * 1,4"   # Mondays and Thursdays, 13:17 UTC
+    # Daily. Supabase looks for database requests across the week, and
+    # describes a few requests a day as enough to avoid a pause.
+    - cron: "17 13 * * *"   # 13:17 UTC
   workflow_dispatch:           # lets you run it by hand from the Actions tab
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Supabase
+      - name: Count one Supabase table
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          SUPABASE_TABLE: ${{ secrets.SUPABASE_TABLE }}   # optional
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_TABLE: ${{ secrets.SUPABASE_TABLE }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "Missing SUPABASE_URL or SUPABASE_ANON_KEY repository secret"; exit 1
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ] || [ -z "$SUPABASE_TABLE" ]; then
+            echo "Missing SUPABASE_URL, SUPABASE_SECRET_KEY, or SUPABASE_TABLE repository secret."
+            echo "SUPABASE_SECRET_KEY is the project secret key (sb_secret_...), not the publishable key."
+            exit 1
           fi
           base="${SUPABASE_URL%/}"
+          case "$base" in
+            https://gppskzsoxprwqymfcjtu.supabase.co) ;;
+            *)
+              echo "SUPABASE_URL is not the Command Center Supabase project."
+              exit 1
+              ;;
+          esac
+          # One bare identifier, so the name cannot change the request path.
+          case "$SUPABASE_TABLE" in
+            *[!A-Za-z0-9_]*)
+              echo "SUPABASE_TABLE must be a single table name."
+              exit 1
+              ;;
+            [A-Za-z_]*) ;;
+            *)
+              echo "SUPABASE_TABLE must be a single table name."
+              exit 1
+              ;;
+          esac
+          case "$SUPABASE_SECRET_KEY" in
+            sb_publishable_*)
+              echo "SUPABASE_SECRET_KEY is a publishable key. Use the secret key from Project Settings, API Keys."
+              exit 1
+              ;;
+            *$'\n'*|*$'\r'*)
+              echo "SUPABASE_SECRET_KEY must be a single line."
+              exit 1
+              ;;
+          esac
 
-          # 1) Auth service health check
-          code=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
-            -H "apikey: $SUPABASE_ANON_KEY" "$base/auth/v1/health")
-          echo "Auth health: HTTP $code"
-          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then exit 1; fi
-
-          # 2) Optional: read one row from a real table (counts as database activity)
-          if [ -n "$SUPABASE_TABLE" ]; then
-            code=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
-              -H "apikey: $SUPABASE_ANON_KEY" \
-              "$base/rest/v1/$SUPABASE_TABLE?select=*&limit=1")
-            echo "Table read ($SUPABASE_TABLE): HTTP $code"
-            if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then exit 1; fi
+          # New secret keys are not JWTs. Sending one as Bearer makes
+          # PostgREST reject it. Legacy service_role keys are JWTs and
+          # need both headers. A non-browser User-Agent is required:
+          # secret keys return 401 to browsers.
+          curl_args=(
+            -sS
+            -o /dev/null
+            -w "%{http_code}"
+            --retry 3
+            --retry-delay 10
+            -H "apikey: ${SUPABASE_SECRET_KEY}"
+            -H "Accept: application/json"
+            -H "Prefer: count=exact"
+            -A "boes-crm-keepalive"
+          )
+          case "$SUPABASE_SECRET_KEY" in
+            eyJ*)
+              curl_args+=(-H "Authorization: Bearer ${SUPABASE_SECRET_KEY}")
+              ;;
+          esac
+          # limit=0 still runs the count in Postgres and returns no rows.
+          # curl's own failure (for example a paused project's DNS) has to
+          # fail the job. A bare assignment under `bash -e` is easy to miss,
+          # and an empty status must not count as success.
+          if ! code=$(curl "${curl_args[@]}" \
+            "${base}/rest/v1/${SUPABASE_TABLE}?select=*&limit=0"); then
+            echo "Database request failed."
+            exit 1
           fi
+          echo "Database count: HTTP ${code}"
+          case "$code" in
+            2[0-9][0-9]) ;;
+            *) exit 1 ;;
+          esac
