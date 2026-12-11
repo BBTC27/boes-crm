@@ -8,6 +8,12 @@ There is one pipeline: projects on the Pipeline board. Bid details are fields on
 
 Run `supabase/migrations/20261129200000_deals_lost_reason.sql` in the Supabase SQL editor before merging. Nothing in this repo applies that file. If the column is missing, saving a project fails.
 
+## Invoices
+
+The Invoices section creates, imports, prints, and tracks invoices. Line items, bill-to details, linked jobs, payments, and write-offs are stored in `invoices.extra`. A payment or write-off posted to a job reuses the existing `job_payments` or `job_write_offs` row when the amount already matches, so reports count that money once.
+
+Run `supabase/phase3_invoices.sql` in the Supabase SQL editor. Nothing in this repo applies that file. The app can save invoices before that script runs when `invoices.extra` already exists. The script adds the mirrored columns, indexes, team-only row security, and an `audit_log` trigger. It does not insert rows. The app does not delete invoice rows.
+
 ## Trello stage sync
 
 `.github/workflows/trello-sync.yml` runs every 15 minutes and can be started from the Actions tab. It reads open lists and cards on the Trello board Bid Pipeline (`uuUJprLL`) and updates the matching `deals` row. Choose **dry run** on that manual run to log what would change without writing.
